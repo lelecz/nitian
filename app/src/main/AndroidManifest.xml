@@ -17,6 +17,7 @@
         android:icon="@mipmap/ic_launcher"
         android:label="逆天回复"
         android:supportsRtl="true"
+        android:usesCleartextTraffic="true"
         android:theme="@style/Theme.ReReply">
 
         <!-- 主页（启动入口） -->

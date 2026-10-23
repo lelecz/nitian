@@ -83,6 +83,68 @@ class AiClient(
     }
 
     /**
+     * 对话测试（主页内嵌聊天用）：单句问答，不是 3 条建议。
+     * history = [(role, content)]，role ∈ {user, assistant}，自动带最近 25 条上下文。
+     * system 复用 PromptBuilder 的风格等级（人设/滑块/18R 全生效），仅把"3条建议"指令换成单句回复。
+     * @throws Exception 网络/HTTP 错误，上层把报错写进对话并可点击重试
+     */
+    suspend fun chatOnce(history: List<Pair<String, String>>): String = withContext(Dispatchers.IO) {
+        val key = settings.apiKey
+        if (key.isBlank()) throw Exception("请先在设置页填写 API Key")
+        if (key.startsWith("http")) throw Exception("API Key 格式不对：应填密钥，不要填网址")
+
+        val base = PromptBuilder.build(
+            craziness = settings.craziness,
+            flirty = settings.flirty,
+            toxic = settings.toxic,
+            persona = Persona.fromId(settings.persona),
+            chatContext = emptyList(),
+            lastMessage = "",
+            unlocked = settings.contentUnlocked
+        )
+        // 单句对话版 system：替换"3条建议"相关指令（解析端也只取第一条，双保险）
+        val system = base.system
+            .replace(
+                "你的任务是：对群里最新一条消息，给出【3条】可以直接发送的回复建议。",
+                "你们正在一对一聊天。你的任务是：直接回复对方最新一句话。"
+            )
+            .replace(
+                "5. 不要客套、不要解释，直接给 3 条回复，每条一行。",
+                "5. 每次只回复一条，不要编号、不要解释、不要客套。"
+            )
+
+        val messages = org.json.JSONArray()
+            .put(org.json.JSONObject().put("role", "system").put("content", system))
+        history.takeLast(25).forEach { (role, content) ->
+            messages.put(org.json.JSONObject().put("role", role).put("content", content))
+        }
+
+        val payload = org.json.JSONObject()
+            .put("model", settings.model)
+            .put("messages", messages)
+            .put("temperature", 0.95)
+            .put("max_tokens", 200)
+
+        val url = settings.baseUrl.trimEnd('/') + "/chat/completions"
+        val request = Request.Builder()
+            .url(url)
+            .addHeader("Authorization", "Bearer $key")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+
+        http().newCall(request).execute().use { resp ->
+            if (!resp.isSuccessful) {
+                val errBody = resp.body?.string() ?: ""
+                throw Exception("HTTP ${resp.code}: ${errBody.take(120)}")
+            }
+            val body = resp.body?.string() ?: ""
+            parseReplies(body).firstOrNull()?.takeIf { it.isNotBlank() }
+                ?: throw Exception("模型没返回内容")
+        }
+    }
+
+    /**
      * 拉取可用模型列表（OpenAI 兼容 GET {baseUrl}/models）。
      * 设置页"拉取模型列表"按钮调用，返回模型 id 列表。
      */
@@ -98,7 +160,14 @@ class AiClient(
             .get()
             .build()
 
-        http().newCall(request).execute().use { resp ->
+        // 拉模型列表是轻量操作：独立短超时（连接8s+读10s）快速失败，
+        // 不复用生成请求的 timeoutSec（默认60s）——网络抖动时不再干等一分钟才报错
+        val quickClient = baseClient.newBuilder()
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .build()
+
+        quickClient.newCall(request).execute().use { resp ->
             if (!resp.isSuccessful) {
                 val errBody = resp.body?.string() ?: ""
                 throw Exception("HTTP ${resp.code}: ${errBody.take(120)}")
