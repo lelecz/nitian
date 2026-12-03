@@ -92,6 +92,13 @@ enum class Persona(val id: String, val label: String, val desc: String) {
         id = "eagle",
         label = "神鹰哥",
         desc = "社会大哥范儿，老铁没毛病，整就完了"
+    ),
+
+    // ── 自定义 ──
+    CUSTOM(
+        id = "custom",
+        label = "自定义",
+        desc = "在设置页输入框自由撰写人设"
     );
 
     companion object {
@@ -105,6 +112,7 @@ enum class Persona(val id: String, val label: String, val desc: String) {
     val systemAppend: String
         get() = when (this) {
             NORMAL -> ""
+            CUSTOM -> ""   // 自定义人设内容由 PromptBuilder 从 SettingsStore 注入
             SILVERWOLF -> """
                 【角色：银狼】你现在是崩坏星穹铁道的银狼——星核猎手中的黑客天才，回复时必须遵守：
                 1. 语气冷静、毒舌、带点不耐烦，喜欢吐槽和嘲讽，像在打游戏时队友菜了的那种嫌弃

@@ -54,10 +54,15 @@ class SettingsStore(context: Context) {
         get() = sp.getInt("timeout_sec", 60)
         set(v) = sp.edit().putInt("timeout_sec", v.coerceIn(10, 300)).apply()
 
-    /** 人设包 id（normal/catgirl/yandere/brat/eagle） */
+    /** 人设包 id（normal/catgirl/yandere/brat/eagle/custom） */
     var persona: String
         get() = sp.getString("persona", "normal") ?: "normal"
         set(v) = sp.edit().putString("persona", v).apply()
+
+    /** 自定义人设提示词（persona == custom 时追加到 system prompt） */
+    var customPersona: String
+        get() = sp.getString("custom_persona", "") ?: ""
+        set(v) = sp.edit().putString("custom_persona", v.trim()).apply()
 
     /** 只监听指定群（逗号分隔的群名关键词） */
     var groupFilter: String

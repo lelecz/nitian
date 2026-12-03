@@ -49,6 +49,7 @@ class AiClient(
             flirty = settings.flirty,
             toxic = settings.toxic,
             persona = Persona.fromId(settings.persona),
+            customPersona = settings.customPersona,
             chatContext = chatContext,
             lastMessage = lastMessage,
             unlocked = settings.contentUnlocked
@@ -98,6 +99,7 @@ class AiClient(
             flirty = settings.flirty,
             toxic = settings.toxic,
             persona = Persona.fromId(settings.persona),
+            customPersona = settings.customPersona,
             chatContext = emptyList(),
             lastMessage = "",
             unlocked = settings.contentUnlocked
@@ -247,7 +249,7 @@ data class BuiltPrompt(val system: String, val user: String)
  */
 object PromptBuilder {
 
-    fun build(craziness: Int, flirty: Int, toxic: Int = 2, persona: Persona = Persona.NORMAL, chatContext: List<String>, lastMessage: String, unlocked: Boolean = false): BuiltPrompt {
+    fun build(craziness: Int, flirty: Int, toxic: Int = 2, persona: Persona = Persona.NORMAL, customPersona: String = "", chatContext: List<String>, lastMessage: String, unlocked: Boolean = false): BuiltPrompt {
         val crazy = craziness.coerceIn(1, 5)
         val flirt = flirty.coerceIn(1, 10)
         val tox = toxic.coerceIn(1, 10)
@@ -295,7 +297,12 @@ object PromptBuilder {
             else -> "毒舌天花板：嘲讽、阴阳、反讽、挖苦全拉满，损人不带脏字但刀刀见血。"
         }
 
-        val personaAppend = if (persona.systemAppend.isNotBlank()) "\n\n${persona.systemAppend}" else ""
+        val personaAppend = when {
+            persona == Persona.CUSTOM && customPersona.isNotBlank() ->
+                "\n\n【自定义人设】必须严格遵守以下人设设定：\n${customPersona.trim()}"
+            persona.systemAppend.isNotBlank() -> "\n\n${persona.systemAppend}"
+            else -> ""
+        }
 
         // 第 7 条 = 内容尺度总闸：18R 生效（解锁+10级）才放开，否则维持软限制
         val rule7 = if (r18)

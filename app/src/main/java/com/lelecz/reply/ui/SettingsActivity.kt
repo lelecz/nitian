@@ -124,8 +124,19 @@ class SettingsActivity : BaseActivity() {
 
         // ── 人设包选择 ──
         card2.addView(sectionTitle("人设包"))
+
+        // 当前人设描述：自定义人设单独显示已写入的字数
+        fun personaDescText(id: String): String {
+            val p = Persona.fromId(id)
+            return if (p == Persona.CUSTOM) {
+                if (settings.customPersona.isNotBlank())
+                    "当前：自定义 — 已套用你撰写的人设（${settings.customPersona.length} 字）"
+                else
+                    "当前：自定义 — 还没有内容，在下方输入框写一段人设"
+            } else "当前：${p.label} — ${p.desc}"
+        }
         val personaDesc = TextView(this).apply {
-            text = "当前：${Persona.fromId(settings.persona).label} — ${Persona.fromId(settings.persona).desc}"
+            text = personaDescText(settings.persona)
             textSize = 12f; setTextColor(cTextLight)
             setPadding(0, 0, 0, dp(8))
         }
@@ -137,6 +148,15 @@ class SettingsActivity : BaseActivity() {
         }
         val personaBtns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val personaBtnMap = mutableMapOf<Persona, Button>()
+        fun refreshPersonaBtns(selectedId: String) {
+            personaBtnMap.forEach { (pp, b) ->
+                val selected = pp.id == selectedId
+                b.background = resources.getDrawable(
+                    if (selected) R.drawable.bg_q_btn_pink else R.drawable.bg_q_btn_soft, null
+                )
+                b.setTextColor(if (selected) 0xFFFFFFFF.toInt() else cPinkDark)
+            }
+        }
         Persona.all.forEach { p ->
             val btn = qBtn("${p.label}", primary = (p.id == settings.persona)).apply {
                 setPadding(dp(16), dp(10), dp(16), dp(10))
@@ -147,14 +167,8 @@ class SettingsActivity : BaseActivity() {
                 ).apply { marginEnd = dp(8) }
                 setOnClickListener {
                     settings.persona = p.id
-                    personaDesc.text = "当前：${p.label} — ${p.desc}"
-                    personaBtnMap.forEach { (pp, b) ->
-                        b.background = if (pp.id == p.id)
-                            resources.getDrawable(R.drawable.bg_q_btn_pink, null)
-                        else
-                            resources.getDrawable(R.drawable.bg_q_btn_soft, null)
-                        b.setTextColor(if (pp.id == p.id) 0xFFFFFFFF.toInt() else cPinkDark)
-                    }
+                    personaDesc.text = personaDescText(p.id)
+                    refreshPersonaBtns(p.id)
                     Toast.makeText(this@SettingsActivity, "已切换：${p.label}", Toast.LENGTH_SHORT).show()
                 }
             }
@@ -163,6 +177,34 @@ class SettingsActivity : BaseActivity() {
         }
         personaRow.addView(personaBtns)
         card2.addView(personaRow, lp())
+
+        // ── 自定义人设：自由撰写并一键套用 ──
+        val customInput = EditText(this).apply {
+            hint = "自由撰写人设：身份、语气、口癖、称呼、行为边界……\n" +
+                "例：你是一只退役的电竞选手，说话懒散，爱用「就这？」损人，但关键时刻很护短。"
+            setText(settings.customPersona)
+            qInput()
+            setSingleLine(false)
+            minLines = 4
+            maxLines = 8
+            gravity = Gravity.TOP or Gravity.START
+        }
+        card2.addView(field("自定义人设（选中「自定义」后生效）", customInput))
+
+        val customSaveBtn = qBtn("保存自定义人设并使用", false, blue = true)
+        customSaveBtn.setOnClickListener {
+            val text = customInput.text.toString().trim()
+            if (text.isBlank()) {
+                Toast.makeText(this, "先写点人设内容再保存", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            settings.customPersona = text
+            settings.persona = Persona.CUSTOM.id
+            personaDesc.text = personaDescText(Persona.CUSTOM.id)
+            refreshPersonaBtns(Persona.CUSTOM.id)
+            Toast.makeText(this, "自定义人设已保存并启用", Toast.LENGTH_SHORT).show()
+        }
+        card2.addView(customSaveBtn, lp())
         container.addView(card2)
 
         // ── 卡片2：监听设置 ──
@@ -423,6 +465,8 @@ class SettingsActivity : BaseActivity() {
             settings.craziness = crazyBar.progress + 1
             settings.flirty = flirtyBar.progress + 1
             settings.toxic = toxicBar.progress + 1
+            settings.customPersona = customInput.text.toString()
+            personaDesc.text = personaDescText(settings.persona)
             Toast.makeText(this, "已保存，喵~", Toast.LENGTH_SHORT).show()
         }
         container.addView(saveBtn, lp())
